@@ -64,21 +64,37 @@ export const templatesToolset: ToolsetDefinition = {
             if (!templateYaml) {
               throw new Error("body.template_yaml (or body.yaml) is required: full template YAML string with your changes");
             }
-            const out: Record<string, unknown> = { template_yaml: templateYaml };
-            if (b.is_stable !== undefined) out.is_stable = b.is_stable;
+            const identifier = b.identifier ?? input.identifier ?? input.template_id;
+            const versionLabel =
+              b.versionLabel ?? b.version_label ?? b.label ??
+              input.versionLabel ?? input.version_label ?? input.label;
+            const out: Record<string, unknown> = {
+              template_yaml: templateYaml,
+              yaml_version: "1",
+              identifier: identifier ?? "",
+              label: (versionLabel as string) || "v1",
+              name: b.name ?? input.name ?? "",
+              is_stable: b.is_stable !== undefined ? b.is_stable : true,
+              git_details: { store_type: "INLINE" },
+            };
             if (b.comments !== undefined) out.comments = b.comments;
+            if (b.tags !== undefined) out.tags = b.tags;
+            if (b.description !== undefined) out.description = b.description;
             return out;
           },
           bodySchema: {
             description: "Template version update",
             fields: [
               { name: "template_yaml", type: "yaml", required: true, description: "Full template YAML string with changes" },
-              { name: "is_stable", type: "boolean", required: false, description: "Mark as stable version" },
+              { name: "name", type: "string", required: false, description: "Template display name" },
+              { name: "is_stable", type: "boolean", required: false, description: "Mark as stable version (default: true)" },
               { name: "comments", type: "string", required: false, description: "Version update comments" },
+              { name: "description", type: "string", required: false, description: "Template description" },
+              { name: "tags", type: "object", required: false, description: "Key-value tag map" },
             ],
           },
           responseExtractor: ngExtract,
-          description: "Update a template version. Provide full template_yaml (required). Optional: is_stable, comments.",
+          description: "Update a template version. Provide full template_yaml (required). Optional: name, is_stable, comments, description, tags.",
         },
         create: {
           method: "POST",
@@ -131,13 +147,12 @@ export const templatesToolset: ToolsetDefinition = {
         },
         delete: {
           method: "DELETE",
-          path: "/template/api/templates/{templateIdentifier}",
+          path: "/template/api/templates/{templateIdentifier}/{versionLabel}",
           operationPolicy: { risk: "destructive", retryPolicy: "do_not_retry" },
-          pathParams: { template_id: "templateIdentifier" },
-          queryParams: { version_label: "versionLabel" },
+          pathParams: { template_id: "templateIdentifier", version_label: "versionLabel" },
           responseExtractor: ngExtract,
           description:
-            "Delete a template. If version_label is provided, only that version is deleted. If omitted, all versions of the template are deleted.",
+            "Delete a specific version of a template. Both template_id and version_label are required.",
         },
       },
     },
